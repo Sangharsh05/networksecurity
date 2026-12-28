@@ -10,13 +10,12 @@ import os
 import sys
 import numpy as np
 import pandas as pd
-import pymongo
 from typing import List
 from sklearn.model_selection import train_test_split
 from dotenv import load_dotenv
 load_dotenv()
 
-MONGO_DB_URL=os.getenv("MONGO_DB_URL")
+MONGO_DB_URL=os.getenv("MONGODB_URL_KEY") or os.getenv("MONGO_DB_URL")
 
 
 class DataIngestion:
@@ -33,17 +32,28 @@ class DataIngestion:
         try:
             database_name=self.data_ingestion_config.database_name
             collection_name=self.data_ingestion_config.collection_name
-            self.mongo_client=pymongo.MongoClient(MONGO_DB_URL)
-            collection=self.mongo_client[database_name][collection_name]
-
-            df=pd.DataFrame(list(collection.find()))
+            if os.getenv("DATA_SOURCE", "local").lower() == "mongodb":
+                if not MONGO_DB_URL:
+                    raise ValueError("DATA_SOURCE=mongodb requires MONGODB_URL_KEY or MONGO_DB_URL")
+                try:
+                    import pymongo
+                except ImportError as exc:
+                    raise RuntimeError("MongoDB mode requires a Python-compatible PyMongo installation.") from exc
+                self.mongo_client=pymongo.MongoClient(MONGO_DB_URL, serverSelectionTimeoutMS=5000)
+                collection=self.mongo_client[database_name][collection_name]
+                df=pd.DataFrame(list(collection.find()))
+            else:
+                local_path=os.getenv("NETWORK_SECURITY_DATA_PATH", "Network_Data/phisingData.csv")
+                if not os.path.isfile(local_path):
+                    raise FileNotFoundError(f"Set NETWORK_SECURITY_DATA_PATH or provide {local_path}")
+                df=pd.read_csv(local_path)
             if "_id" in df.columns.to_list():
                 df=df.drop(columns=["_id"],axis=1)
             
             df.replace({"na":np.nan},inplace=True)
             return df
         except Exception as e:
-            raise NetworkSecurityException
+            raise NetworkSecurityException(e,sys) from e
         
     def export_data_into_feature_store(self,dataframe: pd.DataFrame):
         try:
@@ -98,4 +108,4 @@ class DataIngestion:
             return dataingestionartifact
 
         except Exception as e:
-            raise NetworkSecurityException
+            raise NetworkSecurityException(e,sys) from e

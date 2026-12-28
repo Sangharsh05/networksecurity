@@ -1,11 +1,15 @@
-from pymongo import MongoClient
-uri = "mongodb+srv://sangharshsangharsh2005_db_user:admin123@cluster0.m7q5ues.mongodb.net/"
-client = MongoClient(uri)
-try:
-    client.admin.command("ping")
-    print("Connected successfully")
-    client.close()
+"""Optional connectivity check: set MONGODB_URL_KEY before running this file."""
+import os
 
-except Exception as e:
-    raise Exception(
-        "The following error occurred: ", e)
+def main():
+    uri = os.getenv("MONGODB_URL_KEY") or os.getenv("MONGO_DB_URL")
+    if not uri:
+        raise SystemExit("Set MONGODB_URL_KEY or MONGO_DB_URL to test MongoDB.")
+    from pymongo import MongoClient
+    with MongoClient(uri, serverSelectionTimeoutMS=5000) as client:
+        client.admin.command("ping")
+    print("MongoDB connection succeeded.")
+
+
+if __name__ == "__main__":
+    main()

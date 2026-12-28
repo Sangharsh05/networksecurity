@@ -28,12 +28,20 @@ class DataValidation:
         
     def validate_number_of_columns(self,dataframe:pd.DataFrame)->bool:
         try:
-            number_of_columns=len(self._schema_config)
-            logging.info(f"Required number of columns:{number_of_columns}")
-            logging.info(f"Data frame has columns:{len(dataframe.columns)}")
-            if len(dataframe.columns)==number_of_columns:
-                return True
-            return False
+            schema_columns = self._schema_config["columns"]
+            if isinstance(schema_columns, dict):
+                required_columns = list(schema_columns)
+            elif isinstance(schema_columns, list):
+                required_columns = [
+                    next(iter(column)) if isinstance(column, dict) else column
+                    for column in schema_columns
+                ]
+            else:
+                raise ValueError("Schema 'columns' must be a mapping or list")
+            missing = sorted(set(required_columns) - set(dataframe.columns))
+            unexpected = sorted(set(dataframe.columns) - set(required_columns))
+            logging.info("Schema check: missing=%s unexpected=%s", missing, unexpected)
+            return not missing and not unexpected
         except Exception as e:
             raise NetworkSecurityException(e,sys)
         
@@ -61,6 +69,7 @@ class DataValidation:
             dir_path = os.path.dirname(drift_report_file_path)
             os.makedirs(dir_path,exist_ok=True)
             write_yaml_file(file_path=drift_report_file_path,content=report)
+            return status
 
         except Exception as e:
             raise NetworkSecurityException(e,sys)
@@ -77,12 +86,10 @@ class DataValidation:
             
             ## validate number of columns
 
-            status=self.validate_number_of_columns(dataframe=train_dataframe)
-            if not status:
-                error_message=f"Train dataframe does not contain all columns.\n"
-            status = self.validate_number_of_columns(dataframe=test_dataframe)
-            if not status:
-                error_message=f"Test dataframe does not contain all columns.\n"   
+            if not self.validate_number_of_columns(train_dataframe):
+                raise ValueError("Training data does not match data_schema/schema.yaml")
+            if not self.validate_number_of_columns(test_dataframe):
+                raise ValueError("Test data does not match data_schema/schema.yaml")
 
             ## lets check datadrift
             status=self.detect_dataset_drift(base_df=train_dataframe,current_df=test_dataframe)
@@ -100,8 +107,8 @@ class DataValidation:
             
             data_validation_artifact = DataValidationArtifact(
                 validation_status=status,
-                valid_train_file_path=self.data_ingestion_artifact.trained_file_path,
-                valid_test_file_path=self.data_ingestion_artifact.test_file_path,
+                valid_train_file_path=self.data_validation_config.valid_train_file_path,
+                valid_test_file_path=self.data_validation_config.valid_test_file_path,
                 invalid_train_file_path=None,
                 invalid_test_file_path=None,
                 drift_report_file_path=self.data_validation_config.drift_report_file_path,

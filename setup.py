@@ -19,7 +19,7 @@ def get_requirements()->List[str]:
             for line in lines:
                 requirement=line.strip()
                 ## ignore empty lines and -e.
-                if requirement and requirement!= '-e.':
+                if requirement and not requirement.startswith('#') and requirement.replace(' ', '') not in {'-e.', '-e.'}:
                     requirement_list.append(requirement)
     except FileNotFoundError:
         print("requirements.txt file not found")
@@ -27,7 +27,7 @@ def get_requirements()->List[str]:
     return requirement_list
 
 setup(
-    name="Network Security",
+    name="networksecurity-phishing-detector",
     version="0.0.1",
     author="Sangharsh Manwar",
     author_email="manwarsangharsh05@gmail.com",
